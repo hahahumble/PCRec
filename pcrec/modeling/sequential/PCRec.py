@@ -45,7 +45,12 @@ from generative_recommenders.rails.similarities.module import SimilarityModule
 
 TIMESTAMPS_KEY = "timestamps"
 
-def ln_fwd(x, gamma, beta, eps=1e-6):
+def ln_fwd(
+    x: torch.Tensor,
+    gamma: torch.Tensor,
+    beta: torch.Tensor,
+    eps: float = 1e-6
+) -> torch.Tensor:
     "Batch forward for LayerNorm."
 
     # Mean and variance computation
@@ -62,7 +67,13 @@ def ln_fwd(x, gamma, beta, eps=1e-6):
     return y
 
 
-def ln_fused_l2_bwd(x, l2_target, gamma, beta, eps=1e-6):
+def ln_fused_l2_bwd(
+    x: torch.Tensor,
+    l2_target: torch.Tensor,
+    gamma: torch.Tensor,
+    beta: torch.Tensor,
+    eps: float = 1e-6
+) -> torch.Tensor:
     "Batch backward for LayerNorm fused with L2 loss."
     D = x.shape[-1]
 
@@ -347,7 +358,12 @@ class SequentialTransductionUnitJagged(torch.nn.Module):
             x, normalized_shape=[self._linear_dim * self._num_heads], eps=self._eps
         )
     
-    def get_eta_ttt(self, X, mini_batch_size, mini_batch_step_offset=0):
+    def get_eta_ttt(
+        self,
+        X: torch.Tensor,
+        mini_batch_size: int,
+        mini_batch_step_offset: int = 0
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
         # [B, num_heads, num_mini_batch, mini_batch_size, 1]
         ttt_lr = torch.einsum("bnkc,hdc->bhnkd", X, self.learnable_ttt_lr_weight) + self.learnable_ttt_lr_bias.reshape(
             1, -1, 1, 1, 1
@@ -374,30 +390,35 @@ class SequentialTransductionUnitJagged(torch.nn.Module):
 
         return token_eta, ttt_lr_eta
     
-    def get_eta(self, x):
+    def get_eta(self, x: torch.Tensor) -> torch.Tensor:
         lr = torch.matmul(x, self.learnable_lr_weight) + self.learnable_lr_bias
         lr = torch.sigmoid(lr)
 
         return lr
     
-    def get_predict(self, x, activation):
+    def get_predict(self, x: torch.Tensor, activation: str) -> torch.Tensor:
         if activation == 'identity':
             x_ac = x
         elif activation == 'Sigmoid':
             x_ac = F.sigmoid(x)
         elif activation == 'Tanh':
-            x_ac = F.tanh(x)  
+            x_ac = F.tanh(x)
         elif activation == 'Softplus':
             x_ac = F.softplus(x)
         elif activation == 'ReLU':
             x_ac = F.relu(x)
 
         x_ac = x_ac.transpose(1, 2)
-        y = torch.matmul(x_ac, self.W1) 
+        y = torch.matmul(x_ac, self.W1)
         y = y.transpose(1, 2)
         return y
     
-    def get_predict_error(self, predicted_, new_outputs_padded, past_lengths):
+    def get_predict_error(
+        self,
+        predicted_: torch.Tensor,
+        new_outputs_padded: torch.Tensor,
+        past_lengths: torch.Tensor
+    ) -> torch.Tensor:
         error = (predicted_ - new_outputs_padded) ** 2
         batch_size, seq_len, hidden_size = predicted_.size()
 
@@ -413,18 +434,18 @@ class SequentialTransductionUnitJagged(torch.nn.Module):
         return predict_error
      
     def get_delta_s(
-            self,
-            x,
-            learning_rate, 
-            error_l_1, 
-            error_l, 
-            layer_index, 
-            activation,
-    ):
+        self,
+        x: torch.Tensor,
+        learning_rate: torch.Tensor,
+        error_l_1: torch.Tensor,
+        error_l: torch.Tensor,
+        layer_index: int,
+        activation: str,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
         f_derivative = 1
         if activation == 'Sigmoid':
             x_ac = F.sigmoid(x)
-            f_derivative = x_ac * (1 - x_ac)            
+            f_derivative = x_ac * (1 - x_ac)
         elif activation == 'Tanh':
             f_derivative = 1 - F.tanh(x) ** 2
             x_ac = F.tanh(x)
@@ -434,25 +455,25 @@ class SequentialTransductionUnitJagged(torch.nn.Module):
         elif activation == 'ReLU':
             f_derivative = (x > 0).float()
             x_ac = F.relu(x)
-        
+
         W_T = self.W1.T
         u_x_deri = torch.matmul(W_T, f_derivative)
         if layer_index == 0:
             delta_s = - learning_rate * error_l
         elif layer_index == self._num_layer - 1:
-            delta_s = learning_rate * u_x_deri * error_l_1 
+            delta_s = learning_rate * u_x_deri * error_l_1
         else:
             delta_s = learning_rate * (u_x_deri * error_l_1 - error_l)
 
         delta_W1 = self.alpha * error_l * x_ac
-        
+
         return delta_s, delta_W1  #(B, S, H)
 
     
 
-    def forward(  # pyre-ignore [3]
+    def forward(
         self,
-        past_lengths,
+        past_lengths: torch.Tensor,
         x: torch.Tensor,
         x_offsets: torch.Tensor,
         all_timestamps: Optional[torch.Tensor],
@@ -461,7 +482,7 @@ class SequentialTransductionUnitJagged(torch.nn.Module):
         cache: Optional[pcrecCacheState] = None,
         return_cache_states: bool = False,
         layer_index: int = 0,
-    ):
+    ) -> Tuple[torch.Tensor, pcrecCacheState]:
         """
         Args:
             x: (\sum_i N_i, D) x float.

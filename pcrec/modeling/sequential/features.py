@@ -14,7 +14,7 @@
 
 # pyre-unsafe
 
-from typing import Dict, NamedTuple, Optional, Tuple
+from typing import Dict, NamedTuple, Optional, Tuple, Union
 
 import torch
 
@@ -33,9 +33,9 @@ class SequentialFeatures(NamedTuple):
 
 def movielens_seq_features_from_row(
     row: Dict[str, torch.Tensor],
-    device: int,
+    device: Union[int, str, torch.device],
     max_output_length: int,
-    #train_flag: bool,
+    train_flag: bool = False,
 ) -> Tuple[SequentialFeatures, torch.Tensor, torch.Tensor]:
     historical_lengths = row["history_lengths"].to(device)  # [B]
     historical_ids = row["historical_ids"].to(device)  # [B, N]

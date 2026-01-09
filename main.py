@@ -21,7 +21,7 @@ Main entry point for model training. Please refer to README.md for usage instruc
 import logging
 import os
 
-from typing import List, Optional
+from typing import Any, List, Optional, Sequence
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "1"  # Hide excessive tensorflow debug messages
 import sys
@@ -38,7 +38,7 @@ from generative_recommenders.trainer.train import train_fn
 logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
 
-def delete_flags(FLAGS, keys_to_delete: List[str]) -> None:  # pyre-ignore [2]
+def delete_flags(FLAGS: Any, keys_to_delete: List[str]) -> None:
     keys = [key for key in FLAGS._flags()]
     for key in keys:
         if key in keys_to_delete:
@@ -48,7 +48,7 @@ def delete_flags(FLAGS, keys_to_delete: List[str]) -> None:  # pyre-ignore [2]
 delete_flags(flags.FLAGS, ["gin_config_file", "master_port"])
 flags.DEFINE_string("gin_config_file", None, "Path to the config file.")
 flags.DEFINE_integer("master_port", 12355, "Master port.")
-FLAGS = flags.FLAGS  # pyre-ignore [5]
+FLAGS: Any = flags.FLAGS
 
 
 def mp_train_fn(
@@ -65,7 +65,7 @@ def mp_train_fn(
     train_fn(rank, world_size, master_port)
 
 
-def _main(argv) -> None:  # pyre-ignore [2]
+def _main(argv: Sequence[str]) -> None:
     world_size = torch.cuda.device_count()
 
     mp.set_start_method("forkserver")
